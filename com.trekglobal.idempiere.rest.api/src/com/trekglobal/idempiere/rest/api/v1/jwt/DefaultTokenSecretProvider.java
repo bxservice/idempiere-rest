@@ -26,7 +26,6 @@
 package com.trekglobal.idempiere.rest.api.v1.jwt;
 
 import java.util.List;
-import java.util.UUID;
 
 import org.adempiere.base.Service;
 import org.idempiere.distributed.ICacheService;
@@ -43,12 +42,18 @@ public class DefaultTokenSecretProvider implements ITokenSecretProvider {
 		ICacheService cacheService = Service.locator().locate(ICacheService.class).getService();
 		keyList = cacheService.getList(getClass().getName());
 		if (keyList.isEmpty())
-			keyList.add(UUID.randomUUID().toString());
+			keyList.add(TokenUtils.generateSecret());
 	}
 
 	@Override
 	public String getSecret() {
 		return keyList.get(0);
+	}
+
+	@Override
+	public void rotateSecret(String trxName) {
+		// in memory, not transactional
+		keyList.set(0, TokenUtils.generateSecret());
 	}
 	
 	public final static DefaultTokenSecretProvider instance = new DefaultTokenSecretProvider();

@@ -45,4 +45,15 @@ public interface ITokenSecretProvider {
 		return "idempiere.org";
 	}
 
+	/**
+	 * Replace the token secret with a new one, all tokens signed with the previous secret become invalid.<br/>
+	 * Providers that can't change their secret (for example because it is managed outside iDempiere)
+	 * must not override this method.
+	 * @param trxName transaction name, may be null
+	 * @throws UnsupportedOperationException if the provider does not support secret rotation
+	 */
+	public default void rotateSecret(String trxName) {
+		throw new UnsupportedOperationException(getClass().getName() + " does not support secret rotation");
+	}
+
 }
