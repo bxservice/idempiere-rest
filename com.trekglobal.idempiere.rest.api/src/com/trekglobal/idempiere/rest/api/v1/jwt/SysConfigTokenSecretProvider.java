@@ -25,12 +25,14 @@
 **********************************************************************/
 package com.trekglobal.idempiere.rest.api.v1.jwt;
 
-import java.util.UUID;
-
+import org.adempiere.exceptions.AdempiereException;
 import org.compiere.model.MSysConfig;
 import org.compiere.model.PO;
 import org.compiere.util.CacheMgt;
+import org.compiere.util.DB;
 import org.compiere.util.Env;
+import org.compiere.util.Trx;
+import org.compiere.util.TrxEventListener;
 
 /**
  * 
@@ -48,7 +50,7 @@ public class SysConfigTokenSecretProvider implements ITokenSecretProvider {
 			sysConfig.set_ValueNoCheck(MSysConfig.COLUMNNAME_AD_Client_ID, 0);
 			sysConfig.set_ValueNoCheck(MSysConfig.COLUMNNAME_AD_Org_ID, 0);
 			sysConfig.setName(REST_TOKEN_SECRET);
-			sysConfig.setValue(UUID.randomUUID().toString());
+			sysConfig.setValue(TokenUtils.generateSecret());
 			String oldClientID = Env.getContext(Env.getCtx(), Env.AD_CLIENT_ID);
 			try {
 				PO.setCrossTenantSafe();
@@ -67,6 +69,31 @@ public class SysConfigTokenSecretProvider implements ITokenSecretProvider {
 	@Override
 	public String getSecret() {
 		return MSysConfig.getValue(REST_TOKEN_SECRET);
+	}
+
+	@Override
+	public void rotateSecret(String trxName) {
+		int updated = DB.executeUpdateEx("UPDATE AD_SysConfig SET Value = ? WHERE AD_Client_ID = ? AND AD_Org_ID = ? AND Name = ?",
+				new Object[] { TokenUtils.generateSecret(), 0, 0, REST_TOKEN_SECRET },
+				trxName);
+		if (updated == 0)
+			throw new AdempiereException("SysConfig " + REST_TOKEN_SECRET + " not found");
+
+		// reset the cache after commit, otherwise a concurrent request can cache the old secret again
+		Trx trx = trxName != null ? Trx.get(trxName, false) : null;
+		if (trx != null) {
+			trx.addTrxEventListener(new TrxEventListener() {
+				@Override
+				public void afterCommit(Trx trx, boolean success) {
+					if (success)
+						CacheMgt.get().reset(MSysConfig.Table_Name);
+				}
+				@Override public void afterRollback(Trx trx, boolean success) {}
+				@Override public void afterClose(Trx trx) {}
+			});
+		} else {
+			CacheMgt.get().reset(MSysConfig.Table_Name);
+		}
 	}
 
 	public final static SysConfigTokenSecretProvider instance = new SysConfigTokenSecretProvider();

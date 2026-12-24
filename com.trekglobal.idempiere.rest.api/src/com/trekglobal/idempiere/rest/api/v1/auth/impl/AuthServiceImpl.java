@@ -25,9 +25,11 @@
 **********************************************************************/
 package com.trekglobal.idempiere.rest.api.v1.auth.impl;
 
+import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.util.Base64;
 import java.util.logging.Level;
 import java.util.regex.Pattern;
 
@@ -35,7 +37,6 @@ import javax.servlet.http.HttpServletRequest;
 import javax.ws.rs.core.Context;
 import javax.ws.rs.core.Response;
 import javax.ws.rs.core.Response.Status;
-import javax.xml.bind.DatatypeConverter;
 
 import org.adempiere.base.Core;
 import org.adempiere.base.IPasswordResetService;
@@ -777,7 +778,9 @@ public class AuthServiceImpl implements AuthService {
 				e.printStackTrace();
 				return Response.status(Status.BAD_REQUEST).build();
 			}
-			key.addProperty("k", DatatypeConverter.printBase64Binary(TokenUtils.getTokenSecret().getBytes()));
+			// RFC 7518 requires base64url without padding
+			key.addProperty("k", Base64.getUrlEncoder().withoutPadding()
+					.encodeToString(TokenUtils.getTokenSecret().getBytes(StandardCharsets.UTF_8)));
 			key.addProperty("kid", TokenUtils.getTokenKeyId());
 			key.addProperty("kty", "oct");
 			keys.add(key);

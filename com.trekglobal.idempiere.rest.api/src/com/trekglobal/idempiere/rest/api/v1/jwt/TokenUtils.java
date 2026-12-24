@@ -25,7 +25,9 @@
 **********************************************************************/
 package com.trekglobal.idempiere.rest.api.v1.jwt;
 
+import java.security.SecureRandom;
 import java.sql.Timestamp;
+import java.util.Base64;
 
 import org.adempiere.base.Service;
 import org.compiere.model.MSysConfig;
@@ -39,7 +41,26 @@ import org.compiere.util.TimeUtil;
  */
 public class TokenUtils {
 
+	/** Random bytes of the secret: 72 bytes give 96 base64url characters, enough for HS512 and with no padding in the JWK */
+	private static final int SECRET_LENGTH = 72;
+
 	private TokenUtils() {
+	}
+
+	/**
+	 * 
+	 * @return the active token secret provider
+	 */
+	private static ITokenSecretProvider getTokenSecretProvider() {
+		ITokenSecretProvider provider = Service.locator().locate(ITokenSecretProvider.class).getService();
+		if (provider != null) {
+			return provider;
+		}
+		
+		if(MSysConfig.getBooleanValue("REST_USE_SYSCONFIG_SECRET", true))
+			return SysConfigTokenSecretProvider.instance;
+		
+		return DefaultTokenSecretProvider.instance;
 	}
 
 	/**
@@ -47,15 +68,26 @@ public class TokenUtils {
 	 * @return token secret
 	 */
 	public static String getTokenSecret() {
-		ITokenSecretProvider provider = Service.locator().locate(ITokenSecretProvider.class).getService();
-		if (provider != null) {
-			return provider.getSecret();
-		}
-		
-		if(MSysConfig.getBooleanValue("REST_USE_SYSCONFIG_SECRET", true))
-			return SysConfigTokenSecretProvider.instance.getSecret();
-		
-		return DefaultTokenSecretProvider.instance.getSecret();
+		return getTokenSecretProvider().getSecret();
+	}
+
+	/**
+	 * Replace the secret of the active token secret provider with a new one
+	 * @param trxName transaction name, may be null
+	 * @throws UnsupportedOperationException if the active provider does not support secret rotation
+	 */
+	public static void rotateSecret(String trxName) {
+		getTokenSecretProvider().rotateSecret(trxName);
+	}
+
+	/**
+	 * 
+	 * @return new random secret, long enough to sign tokens with HS512
+	 */
+	public static String generateSecret() {
+		byte[] bytes = new byte[SECRET_LENGTH];
+		new SecureRandom().nextBytes(bytes);
+		return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
 	}
 
 	/**
